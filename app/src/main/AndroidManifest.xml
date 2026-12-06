@@ -10,7 +10,10 @@
         android:minSdkVersion="33" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
+    <permission android:name="${applicationId}.permission.IMPORT_AUDIO" android:protectionLevel="signature" />
+
     <queries>
+        <package android:name="com.cardlab.android" />
         <intent>
             <action android:name="android.intent.action.VIEW" />
 
@@ -27,7 +30,7 @@
         android:enableOnBackInvokedCallback="true"
         android:extractNativeLibs="true"
         android:icon="@mipmap/ic_launcher"
-        android:label="@string/app_name"
+        android:label="CardLAB Audio Engine"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         tools:targetApi="tiramisu">
@@ -50,6 +53,9 @@
             android:enabled="true"
             android:exported="false"
             android:foregroundServiceType="specialUse" />
+
+        <service android:name=".companion.CompanionStatusService" android:exported="true"
+            android:permission="${applicationId}.permission.IMPORT_AUDIO" />
 
         <!-- Legacy external interface deliberately unavailable. -->
         <service android:name=".external.ExternalDownloadService" android:enabled="false" android:exported="false" />
