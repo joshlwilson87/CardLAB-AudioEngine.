@@ -47,8 +47,8 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.sanshiro.sealex"
-        minSdk = 24
+        applicationId = "com.cardlab.audioengine"
+        minSdk = 30
         targetSdk = 35
         versionCode = 200_000_150
         check(versionCode == currentVersionCode)

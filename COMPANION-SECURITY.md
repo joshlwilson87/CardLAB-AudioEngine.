@@ -1,0 +1,3 @@
+# CardLAB Audio Engine security baseline
+
+Upstream SealEx 107ce08df7f9033eb5aa92e615bec066812ed24a; retain GPL license and attribution. This branch is intentionally non-operational as an external acquisition service. Legacy AIDL disabled and non-exported, no launcher/share filters, no broad storage/install/battery exemption permissions, no backup, no cleartext, scoped provider, no startup cookie restoration. Internal work directory. New package identity; Android 11+. No upstream signing key may be used. Inherited UI, updater and downloader code remain and require further audit; manifest and runtime behavior not yet verified. Do not distribute this checkpoint. CI debug only, no release signing.
