@@ -7,3 +7,6 @@ New signature-protected status-only Binder endpoint, with exact CardLAB package/
 
 ## CI activation checkpoint
 Repository owner reports fork workflows enabled. Fresh push requests debug compilation and unit tests; no release signing or publication. Runtime audit remains open: isolate status startup from native engine initialization, remove sensitive crash reporting, and constrain inherited directory and updater behavior before enabling acquisition.
+
+## Isolated status runtime
+The status checkpoint uses the framework Application, not the inherited SealEx App. This prevents status binding from initializing MMKV, Koin, clipboard access, legacy directory preferences, notifications or downloader startup through App.onCreate. No network or foreground-service permissions are requested for the status-only variant; explicitly remove those inherited permissions during manifest merge. The legacy FileProvider is disabled until a scoped transfer design is tested. Inherited source remains for GPL compliance and future audit; do not enable it simply to make imports work. Merged manifest and physical startup must still be checked. The branch removes unrelated upstream automation, including the unpinned manual signing workflow; the default branch is untouched. Production signing remains a separate task using the existing CardLAB identity.
