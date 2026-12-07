@@ -38,3 +38,8 @@ jobs:
         run: chmod +x gradlew
       - name: Build with Gradle
         run: ./gradlew assembleGenericDebug testGenericDebugUnitTest
+      - name: Verify packaged status-only manifest
+        shell: bash
+        run: |
+          mapfile -t manifests < <(find app/build/intermediates/packaged_manifests -name AndroidManifest.xml -type f)
+          python3 tests/check_status_manifest.py "${manifests[@]}"

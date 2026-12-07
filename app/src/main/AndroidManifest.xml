@@ -81,6 +81,10 @@
                 android:resource="@xml/provider_paths" />
         </provider>
 
+        <!-- Libraries must not start unrelated runtime code or expose profiling controls. -->
+        <provider android:name="androidx.startup.InitializationProvider" android:authorities="${applicationId}.androidx-startup" tools:node="remove" />
+        <receiver android:name="androidx.profileinstaller.ProfileInstallReceiver" tools:node="remove" />
+
         <receiver android:name=".NotificationActionReceiver" android:enabled="false" android:exported="false" />
     </application>
 
