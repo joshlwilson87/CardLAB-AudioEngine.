@@ -19,13 +19,14 @@ def check(path):
     declared = root.findall("permission")
     assert any(p.get(A+"name") == permission and p.get(A+"protectionLevel") in ("signature", "0x2", "2") for p in declared)
     forbidden = {
-        "INTERNET", "ACCESS_NETWORK_STATE", "FOREGROUND_SERVICE",
+        "ACCESS_NETWORK_STATE", "FOREGROUND_SERVICE",
         "FOREGROUND_SERVICE_SPECIAL_USE", "POST_NOTIFICATIONS",
         "READ_EXTERNAL_STORAGE", "WRITE_EXTERNAL_STORAGE",
         "MANAGE_EXTERNAL_STORAGE", "REQUEST_INSTALL_PACKAGES",
         "REQUEST_IGNORE_BATTERY_OPTIMIZATIONS",
     }
     requested = {p.get(A+"name", "") for p in root if p.tag.startswith("uses-permission")}
+    assert "android.permission.INTERNET" in requested, requested
     assert not requested.intersection({"android.permission."+p for p in forbidden}), requested
     exported = []
     for component in app:
@@ -41,7 +42,7 @@ def check(path):
             exported.append((component.tag, name))
             assert component.get(A+"permission") == permission, name
     assert exported == [("service", SERVICE)], exported
-    print(f"Status-only packaged manifest passed: {path}")
+    print(f"Restricted audio packaged manifest passed: {path}")
 
 if __name__ == "__main__":
     paths = [Path(p) for p in sys.argv[1:]]
