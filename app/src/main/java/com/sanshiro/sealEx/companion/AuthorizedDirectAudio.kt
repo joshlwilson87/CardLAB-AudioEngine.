@@ -158,7 +158,9 @@ internal class AuthorizedDirectAudio {
         repeat(4) {
             cancellation.check()
             check(AuthorizedSourcePolicy.permits(source, url)) { "Unsupported redirect" }
-            val request = Request.Builder().url(url).header("Accept-Encoding", "identity").build()
+            val request = Request.Builder().url(url)
+                .header("User-Agent", "CardLAB-AudioEngine/2.0 (https://github.com/joshlwilson87/CardLAB-AudioEngine.)")
+                .header("Accept-Encoding", "identity").build()
             val call = client.newCall(request)
             cancellation.attach(call)
             try {

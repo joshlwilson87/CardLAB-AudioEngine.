@@ -23,3 +23,6 @@ The same signature-protected endpoint now offers start/status/take/cancel. Each 
 
 ## Unsigned production-identity device artifact
 Removed all inherited Gradle keystore-property loading; debug uses standard debug signing and release remains unsigned. Branch CI builds genericRelease for ARM64, applies the manifest security gate to the production package, checks package identity/no launcher/no debuggable flag, and archives an unsigned APK with checksum. No signing secret is accessed and no GitHub release is created. Only sign a reviewed artifact using the existing CardLAB signing identity in a trusted environment. Debug artifacts are not valid for production companion IPC.
+
+## First device trial follow-up
+Signed production pair installed and authenticated on the user's phone; existing Yoto library and Spotify metadata import survived. A manually approved Wikimedia FurElise.ogg acquisition failed before any completed track. The generic default HTTP User-Agent is a plausible cause, not a confirmed root cause. Identify the application and contact/source repository truthfully on every allowed request, in accordance with Wikimedia policy. No redirect, DNS, certificate, source or size restriction is relaxed. A separate pre-existing job failed Yoto playlist verification with HTTP 403; do not conflate the failures.
