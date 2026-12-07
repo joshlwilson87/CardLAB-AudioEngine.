@@ -42,4 +42,35 @@ jobs:
         shell: bash
         run: |
           mapfile -t manifests < <(find app/build/intermediates/packaged_manifests -name AndroidManifest.xml -type f)
-          python3 tests/check_status_manifest.py "${manifests[@]}"
+          python3 tests/check_status_manifest.py com.cardlab.audioengine.debug "${manifests[@]}"
+      - name: Build unsigned production-identity pilot
+        if: github.ref == 'refs/heads/companion-hardening'
+        run: ./gradlew assembleGenericRelease -PnoSplits -PABI_FILTERS=arm64-v8a
+      - name: Verify production manifest and stage unsigned APK
+        if: github.ref == 'refs/heads/companion-hardening'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t manifests < <(find app/build/intermediates/packaged_manifests -name AndroidManifest.xml -type f -path '*genericRelease*')
+          python3 tests/check_status_manifest.py com.cardlab.audioengine "${manifests[@]}"
+          mapfile -t apks < <(find app/build/outputs/apk/generic/release -name '*.apk' -type f)
+          [[ "${#apks[@]}" == 1 ]]
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          if "$tools/apksigner" verify "${apks[0]}"; then
+            echo "::error::Expected unsigned Audio Engine APK"
+            exit 1
+          fi
+          "$tools/aapt" dump badging "${apks[0]}" > "$RUNNER_TEMP/audio-engine-badging.txt"
+          grep -F "name='com.cardlab.audioengine'" "$RUNNER_TEMP/audio-engine-badging.txt"
+          if grep -q '^application-debuggable' "$RUNNER_TEMP/audio-engine-badging.txt"; then exit 1; fi
+          if grep -q '^launchable-activity' "$RUNNER_TEMP/audio-engine-badging.txt"; then exit 1; fi
+          mkdir -p "$RUNNER_TEMP/audio-engine-unsigned"
+          cp "${apks[0]}" "$RUNNER_TEMP/audio-engine-unsigned/CardLAB-AudioEngine-unsigned.apk"
+          cd "$RUNNER_TEMP/audio-engine-unsigned"
+          sha256sum CardLAB-AudioEngine-unsigned.apk > SHA256SUMS.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: github.ref == 'refs/heads/companion-hardening'
+        with:
+          name: AudioEngine-unsigned-device-pilot
+          path: ${{ runner.temp }}/audio-engine-unsigned
+          if-no-files-found: error

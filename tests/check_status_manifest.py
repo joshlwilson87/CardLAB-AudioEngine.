@@ -6,13 +6,15 @@ from pathlib import Path
 A = "{http://schemas.android.com/apk/res/android}"
 SERVICE = "com.sanshiro.sealEx.companion.CompanionStatusService"
 
-def check(path):
+def check(path, expected_package):
     root = ET.parse(path).getroot()
     package = root.attrib["package"]
-    assert package == "com.cardlab.audioengine.debug", package
+    assert package == expected_package, package
     app = root.find("application")
     assert app is not None
     assert app.get(A+"name") == "android.app.Application"
+    if expected_package == "com.cardlab.audioengine":
+        assert app.get(A+"debuggable") != "true"
     assert app.get(A+"allowBackup") == "false"
     assert app.get(A+"usesCleartextTraffic") == "false"
     permission = package + ".permission.IMPORT_AUDIO"
@@ -45,7 +47,9 @@ def check(path):
     print(f"Restricted audio packaged manifest passed: {path}")
 
 if __name__ == "__main__":
-    paths = [Path(p) for p in sys.argv[1:]]
+    expected = sys.argv[1]
+    assert expected in ("com.cardlab.audioengine.debug", "com.cardlab.audioengine")
+    paths = [Path(p) for p in sys.argv[2:]]
     assert paths, "No packaged manifests found"
     for path in paths:
-        check(path)
+        check(path, expected)
