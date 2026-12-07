@@ -24,30 +24,20 @@ import com.sanshiro.sealEx.ui.page.settings.network.CookiesViewModel
 import com.sanshiro.sealEx.ui.page.videolist.VideoListViewModel
 import com.sanshiro.sealEx.util.AUDIO_DIRECTORY
 import com.sanshiro.sealEx.util.COMMAND_DIRECTORY
-import com.sanshiro.sealEx.util.DownloadUtil
 import com.sanshiro.sealEx.util.FileUtil
 import com.sanshiro.sealEx.util.FileUtil.createEmptyFile
-import com.sanshiro.sealEx.util.FileUtil.getCookiesFile
-import com.sanshiro.sealEx.util.FileUtil.getExternalDownloadDirectory
 import com.sanshiro.sealEx.util.FileUtil.getExternalPrivateDownloadDirectory
 import com.sanshiro.sealEx.util.NotificationUtil
 import com.sanshiro.sealEx.util.PreferenceUtil
 import com.sanshiro.sealEx.util.PreferenceUtil.getString
 import com.sanshiro.sealEx.util.PreferenceUtil.updateString
 import com.sanshiro.sealEx.util.SDCARD_URI
-import com.sanshiro.sealEx.util.UpdateUtil
 import com.sanshiro.sealEx.util.VIDEO_DIRECTORY
 import com.sanshiro.sealEx.util.YT_DLP_VERSION
 import com.tencent.mmkv.MMKV
-import com.yausername.aria2c.Aria2c
-import com.yausername.ffmpeg.FFmpeg
-import com.yausername.youtubedl_android.YoutubeDL
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import org.koin.android.ext.koin.androidContext
 import org.koin.android.ext.koin.androidLogger
 import org.koin.core.context.startKoin
@@ -87,17 +77,8 @@ class App : Application() {
         clipboard = getSystemService()!!
         connectivityManager = getSystemService()!!
 
-        applicationScope.launch((Dispatchers.IO)) {
-            try {
-                YoutubeDL.init(this@App)
-                FFmpeg.init(this@App)
-                Aria2c.init(this@App)
-                // Companion must not restore browser cookies or manage external APKs.
-            } catch (th: Throwable) {
-                withContext(Dispatchers.Main) { startCrashReportActivity(th) }
-            }
-        }
-
+        // Status-only startup must not initialize native acquisition engines.
+        // A future authorized job will own initialization and failure handling.
         videoDownloadDir = File(filesDir, "audio-work").apply { mkdirs() }.absolutePath
 
         audioDownloadDir = File(videoDownloadDir, "Audio").apply { mkdirs() }.absolutePath
@@ -106,19 +87,6 @@ class App : Application() {
         }
         if (Build.VERSION.SDK_INT >= 26) NotificationUtil.createNotificationChannel()
 
-        Thread.setDefaultUncaughtExceptionHandler { _, e -> startCrashReportActivity(e) }
-    }
-
-    private fun startCrashReportActivity(th: Throwable) {
-        th.printStackTrace()
-        startActivity(
-            Intent(this, CrashReportActivity::class.java)
-                .setAction("$packageName.error_report")
-                .apply {
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                    putExtra("error_report", getVersionReport() + "\n" + th.stackTraceToString())
-                }
-        )
     }
 
     companion object {
