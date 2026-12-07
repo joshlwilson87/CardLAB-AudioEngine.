@@ -32,7 +32,7 @@ def check(path):
         if component.tag not in ("activity", "activity-alias", "service", "receiver", "provider"):
             continue
         name = component.get(A+"name", "")
-        assert name not in ("androidx.startup.InitializationProvider", "androidx.profileinstaller.ProfileInstallReceiver"), name
+        assert name not in ("androidx.startup.InitializationProvider", "androidx.profileinstaller.ProfileInstallReceiver", "androidx.compose.ui.tooling.PreviewActivity"), name
         if component.get(A+"enabled") == "false":
             continue
         assert not any(c.get(A+"name") == "android.intent.category.LAUNCHER" for c in component.findall("intent-filter/category")), name

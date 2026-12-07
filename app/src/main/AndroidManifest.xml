@@ -81,6 +81,8 @@
                 android:resource="@xml/provider_paths" />
         </provider>
 
+        <!-- Remove Compose tooling entry points as well as automatic startup. -->
+        <activity android:name="androidx.compose.ui.tooling.PreviewActivity" tools:node="remove" />
         <!-- Libraries must not start unrelated runtime code or expose profiling controls. -->
         <provider android:name="androidx.startup.InitializationProvider" android:authorities="${applicationId}.androidx-startup" tools:node="remove" />
         <receiver android:name="androidx.profileinstaller.ProfileInstallReceiver" tools:node="remove" />
