@@ -35,12 +35,12 @@
         android:supportsRtl="true"
         tools:targetApi="tiramisu">
         <activity
-            android:name=".CrashReportActivity"
+            android:name=".CrashReportActivity" android:enabled="false"
             android:exported="false"
             android:label="CrashReportActivity"
             android:theme="@style/Theme.Seal" />
         <activity
-            android:name=".QuickDownloadActivity"
+            android:name=".QuickDownloadActivity" android:enabled="false"
             android:excludeFromRecents="true"
             android:exported="false"
             android:label="@string/title_activity_share"
@@ -50,7 +50,7 @@
 
         <service
             android:name=".DownloadService"
-            android:enabled="true"
+            android:enabled="false"
             android:exported="false"
             android:foregroundServiceType="specialUse" />
 
@@ -61,7 +61,7 @@
         <service android:name=".external.ExternalDownloadService" android:enabled="false" android:exported="false" />
 
         <activity
-            android:name=".MainActivity"
+            android:name=".MainActivity" android:enabled="false"
             android:configChanges="orientation"
             android:exported="false"
             android:launchMode="singleTask"
@@ -88,7 +88,7 @@
                 android:resource="@xml/provider_paths" />
         </provider>
 
-        <receiver android:name=".NotificationActionReceiver" android:exported="false" />
+        <receiver android:name=".NotificationActionReceiver" android:enabled="false" android:exported="false" />
     </application>
 
 </manifest>
