@@ -30,6 +30,21 @@ class AuthorizedDirectAudioTest {
         assertNull(AuthorizedSourcePolicy.parse("unknown", "https://archive.org/download/item/file.mp3"))
     }
 
+    @Test fun directFilesRequirePublicDomainAndSameHostRedirect() {
+        val d = AuthorizedSourcePolicy.DIRECT
+        val initial = AuthorizedSourcePolicy.parse(d, "https://music.example.org/owned/song.mp3")!!
+        val next = AuthorizedSourcePolicy.parse(d, "https://music.example.org/other/song.flac")!!
+        val foreign = AuthorizedSourcePolicy.parse(d, "https://other.example.org/song.mp3")!!
+        assertTrue(AuthorizedSourcePolicy.permitsRedirect(d, initial, next))
+        assertFalse(AuthorizedSourcePolicy.permitsRedirect(d, initial, foreign))
+        for (url in listOf("https://music.example.org/watch", "https://music.example.org/song.mp3?token=x",
+            "https://127.0.0.1/song.mp3", "https://host.local/song.mp3", "https://localhost/song.mp3",
+            "https://archive.org/details/song.mp3", "https://upload.wikimedia.org/other/song.mp3",
+            "https://music.example.org/song.mp4", "https://music.example.org/song.mp3/")) {
+            assertNull(url, AuthorizedSourcePolicy.parse(d, url))
+        }
+    }
+
     @Test fun rejectsPrivateAndSpecialAddresses() {
         for (ip in listOf("0.0.0.0", "127.0.0.1", "10.1.2.3", "172.16.2.3", "192.168.0.1",
             "169.254.169.254", "100.64.0.1", "192.0.2.1", "198.18.0.1", "224.0.0.1",

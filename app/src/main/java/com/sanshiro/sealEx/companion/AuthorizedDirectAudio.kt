@@ -23,6 +23,8 @@ import okhttp3.Request
 internal object AuthorizedSourcePolicy {
     const val COMMONS = "commons"
     const val ARCHIVE = "archive"
+    const val DIRECT = "direct"
+    private val audioExtensions = setOf("mp3", "m4a", "aac", "ogg", "oga", "opus", "wav", "flac")
 
     fun parse(source: String, raw: String): HttpUrl? {
         if (raw.length !in 1..4096 || raw.any { it.code <= 32 || it.code == 127 }) return null
@@ -39,9 +41,23 @@ internal object AuthorizedSourcePolicy {
                 url.encodedPath.startsWith("/wikipedia/")
             ARCHIVE -> (url.host == "archive.org" || url.host.endsWith(".archive.org")) &&
                 (url.encodedPath.startsWith("/download/") || url.encodedPath.startsWith("/items/"))
+            DIRECT -> directFile(url)
             else -> false
         }
     }
+
+    private fun directFile(url: HttpUrl): Boolean {
+        val host = url.host
+        if (!host.contains('.') || host.endsWith('.') || host.contains(':') ||
+            host.all { it.isDigit() || it == '.' } ||
+            listOf(".local", ".localhost", ".internal", ".home.arpa").any(host::endsWith)) return false
+        // Generic direct files cannot bypass the dedicated provider path policy.
+        if (host == "upload.wikimedia.org" || host == "archive.org" || host.endsWith(".archive.org")) return false
+        return url.encodedPath.substringAfterLast('/').substringAfterLast('.', "").lowercase(java.util.Locale.ROOT) in audioExtensions
+    }
+
+    fun permitsRedirect(source: String, initial: HttpUrl, next: HttpUrl): Boolean =
+        permits(source, next) && (source != DIRECT || initial.host == next.host)
 
     fun publicAddress(address: InetAddress): Boolean {
         if (address.isAnyLocalAddress || address.isLoopbackAddress || address.isLinkLocalAddress ||
@@ -156,10 +172,11 @@ internal class AuthorizedDirectAudio {
         cancellation: AcquisitionCancellation,
         progress: (Long, Long?) -> Unit = { _, _ -> },
     ): Long {
-        var url = requireNotNull(AuthorizedSourcePolicy.parse(source, approvedUrl)) { "Unsupported audio source" }
+        val initial = requireNotNull(AuthorizedSourcePolicy.parse(source, approvedUrl)) { "Unsupported audio source" }
+        var url = initial
         repeat(4) {
             cancellation.check()
-            check(AuthorizedSourcePolicy.permits(source, url)) { "Unsupported redirect" }
+            check(AuthorizedSourcePolicy.permitsRedirect(source, initial, url)) { "Unsupported redirect" }
             val request = Request.Builder().url(url)
                 .header("User-Agent", "CardLAB-AudioEngine/2.0 (https://github.com/joshlwilson87/CardLAB-AudioEngine.)")
                 .header("Accept-Encoding", "identity").build()
@@ -170,7 +187,7 @@ internal class AuthorizedDirectAudio {
                     cancellation.check()
                     if (response.code in listOf(301, 302, 303, 307, 308)) {
                         url = requireNotNull(response.header("Location")?.let(url::resolve)) { "Invalid redirect" }
-                        check(AuthorizedSourcePolicy.permits(source, url)) { "Unsupported redirect" }
+                        check(AuthorizedSourcePolicy.permitsRedirect(source, initial, url)) { "Unsupported redirect" }
                     } else {
                         if (response.code != 200) throw AudioSourceHttpFailure(response.code)
                         check(response.header("Content-Encoding").let { it == null || it.equals("identity", true) }) {

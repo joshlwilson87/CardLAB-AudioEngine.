@@ -12,4 +12,5 @@ interface ICompanionStatus {
     void cancelAudio(String jobId);
     // Optional appended diagnostic transaction; no URLs, messages or response bodies.
     int audioFailureCode(String jobId);
+    boolean supportsDirectAudio();
 }
