@@ -10,4 +10,6 @@ interface ICompanionStatus {
     long[] audioStatus(String jobId);
     @nullable ParcelFileDescriptor takeAudio(String jobId);
     void cancelAudio(String jobId);
+    // Optional appended diagnostic transaction; no URLs, messages or response bodies.
+    int audioFailureCode(String jobId);
 }

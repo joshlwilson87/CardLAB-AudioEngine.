@@ -27,6 +27,7 @@ internal class CompanionAudioJobs(
         var state = RUNNING
         var bytes = 0L
         var total = -1L
+        var failure = 0
         var expiry: ScheduledFuture<*>? = null
     }
 
@@ -86,6 +87,14 @@ internal class CompanionAudioJobs(
             } else {
                 // Do not log URL, network exceptions or user content.
                 job.file.delete()
+                job.failure = when (val error = result.exceptionOrNull()) {
+                    is AudioSourceHttpFailure -> error.status.takeIf { it in 100..599 } ?: 1
+                    is java.net.UnknownHostException -> 2
+                    is java.net.SocketTimeoutException -> 3
+                    is javax.net.ssl.SSLException -> 4
+                    is java.io.IOException -> 5
+                    else -> 1
+                }
                 job.state = FAILED
             }
             job.expiry = worker.schedule({
@@ -98,6 +107,9 @@ internal class CompanionAudioJobs(
         val job = matching(owner, id) ?: return longArrayOf(MISSING, 0, -1)
         return longArrayOf(job.state, job.bytes, job.total)
     }
+
+    @Synchronized fun failureCode(owner: Int, id: String): Int =
+        matching(owner, id)?.takeIf { it.state == FAILED }?.failure ?: 0
 
     /** Open one read-only handle, unlink the result and release the slot.
      * The receiving process owns the open descriptor; unlinking cannot revoke it.

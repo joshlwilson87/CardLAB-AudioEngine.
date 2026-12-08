@@ -59,6 +59,11 @@ class CompanionStatusService : Service() {
             return jobs().take(uid, jobId) { ParcelFileDescriptor.open(it, ParcelFileDescriptor.MODE_READ_ONLY) }
         }
 
+        override fun audioFailureCode(jobId: String): Int {
+            val uid = enforceCaller()
+            return jobs().failureCode(uid, jobId)
+        }
+
         override fun cancelAudio(jobId: String) {
             val uid = enforceCaller()
             jobs().cancel(uid, jobId)

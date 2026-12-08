@@ -126,6 +126,8 @@ internal fun copyApprovedAudio(
     return total
 }
 
+internal class AudioSourceHttpFailure(val status: Int) : java.io.IOException("Audio source HTTP failure")
+
 internal class AuthorizedDirectAudio {
     private val client = OkHttpClient.Builder()
         .proxy(Proxy.NO_PROXY)
@@ -170,7 +172,7 @@ internal class AuthorizedDirectAudio {
                         url = requireNotNull(response.header("Location")?.let(url::resolve)) { "Invalid redirect" }
                         check(AuthorizedSourcePolicy.permits(source, url)) { "Unsupported redirect" }
                     } else {
-                        check(response.code == 200) { "Audio unavailable" }
+                        if (response.code != 200) throw AudioSourceHttpFailure(response.code)
                         check(response.header("Content-Encoding").let { it == null || it.equals("identity", true) }) {
                             "Unsupported audio encoding"
                         }

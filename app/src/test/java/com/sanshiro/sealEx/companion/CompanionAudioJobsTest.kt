@@ -71,6 +71,16 @@ class CompanionAudioJobsTest {
         }
     }
 
+    @Test fun failureCodeIsNumericAndOwnerScoped() {
+        CompanionAudioJobs(folder.newFolder(), { _, _, _, _, _ -> throw AudioSourceHttpFailure(403) }).use { jobs ->
+            val id = jobs.start(7, "archive", url)
+            await(jobs, id, CompanionAudioJobs.FAILED)
+            assertEquals(403, jobs.failureCode(7, id))
+            assertEquals(0, jobs.failureCode(8, id))
+            assertEquals(0, jobs.failureCode(7, "wrong"))
+        }
+    }
+
     @Test fun staleFilesAndExpiredResultsAreRemoved() {
         val directory = folder.newFolder()
         File(directory, "stale.part").writeText("old")
