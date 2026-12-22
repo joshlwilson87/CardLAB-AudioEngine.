@@ -1,7 +1,7 @@
 name: SealEx runtime test APK
 on:
   push:
-    branches: [fix/sealex-runtime]
+    branches: [fix/sealex-runtime, release/sealex-runtime]
   workflow_dispatch:
 permissions:
   contents: read
@@ -21,9 +21,14 @@ jobs:
           "$SDKMANAGER" 'platforms;android-35' 'build-tools;35.0.0'
       - uses: gradle/actions/setup-gradle@v4
       - run: chmod +x gradlew
-      - run: ./gradlew assembleGenericDebug
+      - run: ./gradlew assembleGenericDebug assembleGenericRelease
       - uses: actions/upload-artifact@v4
         with:
           name: sealex-runtime-debug
-          path: app/build/outputs/apk/generic/debug/*.apk
+          path: app/build/outputs/apk/generic/debug/*arm64-v8a*.apk
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sealex-runtime-release-unsigned
+          path: app/build/outputs/apk/generic/release/*arm64-v8a*.apk
           if-no-files-found: error
