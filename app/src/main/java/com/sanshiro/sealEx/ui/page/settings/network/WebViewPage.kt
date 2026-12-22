@@ -80,7 +80,6 @@ private fun makeCookie(url: String, cookieString: String): Cookie {
 fun WebViewPage(cookiesViewModel: CookiesViewModel, onDismissRequest: () -> Unit) {
 
     val state by cookiesViewModel.stateFlow.collectAsStateWithLifecycle()
-    Log.d(TAG, state.editingCookieProfile.url)
 
     val cookieManager = CookieManager.getInstance()
     val cookieSet = remember { mutableSetOf<Cookie>() }
@@ -119,7 +118,7 @@ fun WebViewPage(cookiesViewModel: CookiesViewModel, onDismissRequest: () -> Unit
                     view: WebView?,
                     request: WebResourceRequest?,
                 ): Boolean {
-                    return if (request?.url?.scheme?.contains("http") == true)
+                    return if (request?.url?.scheme == "https")
                         super.shouldOverrideUrlLoading(view, request)
                     else true
                 }
@@ -135,12 +134,15 @@ fun WebViewPage(cookiesViewModel: CookiesViewModel, onDismissRequest: () -> Unit
             factory = { context ->
                 WebView(context).apply {
                     settings.run {
-                        javaScriptCanOpenWindowsAutomatically = true
+                        javaScriptCanOpenWindowsAutomatically = false
+                        allowFileAccess = false
+                        allowContentAccess = false
+                        mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
                         javaScriptEnabled = true
                         domStorageEnabled = true
                         USER_AGENT_STRING.updateString(userAgentString)
                     }
-                    cookieManager.setAcceptThirdPartyCookies(this, true)
+                    cookieManager.setAcceptThirdPartyCookies(this, false)
                 }
             },
         )
