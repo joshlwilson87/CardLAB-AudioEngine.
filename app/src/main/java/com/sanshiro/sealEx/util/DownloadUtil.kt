@@ -95,7 +95,7 @@ object DownloadUtil {
                 //            addOption("--compat-options", "no-youtube-unavailable-videos")
                 addOption("--flat-playlist")
                 addOption("--dump-single-json")
-                addOption("-o", BASENAME)
+                addOption("-o", OUTPUT_TEMPLATE_DEFAULT)
                 addOption("-R", "1")
                 addOption("--socket-timeout", "5")
                 downloadPreferences.run {
@@ -146,7 +146,7 @@ object DownloadUtil {
         with(preferences) {
             val request =
                 YoutubeDLRequest(url).apply {
-                    addOption("-o", BASENAME)
+                    addOption("-o", OUTPUT_TEMPLATE_DEFAULT)
                     if (restrictFilenames) {
                         addOption("--restrict-filenames")
                     }
