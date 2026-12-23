@@ -1,44 +1,58 @@
-name: Build Release APK
-
+name: Build signed SealEx APK
 on:
   workflow_dispatch:
-
+permissions:
+  contents: read
+concurrency:
+  group: sealex-signed-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
-
   build:
-    runs-on: ubuntu-latest
-
+    runs-on: ubuntu-24.04
     steps:
-    - uses: actions/checkout@v4
-
-    - name: set up JDK 21
-      uses: actions/setup-java@v4
-      with:
-        java-version: '21'
-        distribution: 'temurin'
-        cache: 'gradle'
-
-    - name: Setup Android SDK
-      uses: android-actions/setup-android@v3
-
-    - uses: gradle/actions/setup-gradle@v3
-
-    - run: gradle assembleRelease
-
-    - name: Sign app APK
-      id: sign_app
-      uses: ilharp/sign-android-release@nightly
-      with:
-        releaseDir: app/build/outputs/apk/release
-        signingKey: ${{ secrets.SIGNING_KEY }}
-        keyAlias: ${{ secrets.ALIAS }}
-        keyStorePassword: ${{ secrets.KEY_STORE_PASSWORD }}
-        keyPassword: ${{ secrets.KEY_PASSWORD }}
-
-    - name: Upload Artifact
-      uses: actions/upload-artifact@v4
-      with:
-        name: signed-apks
-        path: app/build/outputs/apk/release/*-arm64-v8a-release-signed.apk
-        if-no-files-found: error
-        retention-days: 20
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Check signing configuration
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+          ALIAS: ${{ secrets.ALIAS }}
+          KEY_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -eu
+          test -n "$SIGNING_KEY" && test -n "$ALIAS" && test -n "$KEY_STORE_PASSWORD" && test -n "$KEY_PASSWORD"
+      - name: Install Android SDK packages
+        run: |
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -n 1)"
+          test -n "$SDKMANAGER"
+          "$SDKMANAGER" 'platforms;android-35' 'build-tools;35.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+      - run: chmod +x gradlew
+      - run: ./gradlew assembleGenericRelease -PnoSplits -PABI_FILTERS=arm64-v8a
+      - name: Sign and verify APK
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+          ALIAS: ${{ secrets.ALIAS }}
+          KEY_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -eu
+          umask 077
+          KEYSTORE="$(mktemp)"
+          trap 'rm -f "$KEYSTORE"' EXIT
+          printf '%s' "$SIGNING_KEY" | base64 --decode > "$KEYSTORE"
+          APK="$(find app/build/outputs/apk/generic/release -name '*.apk' -type f | head -n 1)"
+          test -n "$APK"
+          mkdir -p signed
+          APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          "$APKSIGNER" sign --ks "$KEYSTORE" --ks-key-alias "$ALIAS" --ks-pass env:KEY_STORE_PASSWORD --key-pass env:KEY_PASSWORD --out signed/SealEx-arm64.apk "$APK"
+          "$APKSIGNER" verify --verbose --print-certs signed/SealEx-arm64.apk
+          (cd signed && sha256sum SealEx-arm64.apk > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sealex-signed-arm64
+          path: signed/
+          if-no-files-found: error
