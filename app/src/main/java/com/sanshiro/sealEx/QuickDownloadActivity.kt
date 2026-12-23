@@ -70,8 +70,6 @@ class QuickDownloadActivity : ComponentActivity() {
             return
         }
 
-        App.startService()
-
         enableEdgeToEdge()
 
         if (Build.VERSION.SDK_INT < 33) {

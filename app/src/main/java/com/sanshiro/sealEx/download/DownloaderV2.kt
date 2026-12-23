@@ -29,18 +29,26 @@ import kotlin.collections.component1
 import kotlin.collections.component2
 import kotlin.collections.set
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import org.koin.core.component.KoinComponent
 
 private const val TAG = "DownloaderV2"
 
 private const val MAX_CONCURRENCY = 3
+
+/** Pending and intermediate states must retain the foreground service. */
+internal fun DownloadState.requiresForegroundService(): Boolean =
+    when (this) {
+        Idle, ReadyWithInfo, is FetchingInfo, is Running -> true
+        is Completed, is Canceled, is Error -> false
+    }
 
 interface DownloaderV2 {
     fun getTaskStateMap(): SnapshotStateMap<Task, Task.State>
@@ -99,12 +107,23 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
     private val snapshotFlow = snapshotFlow { taskStateMap.toMap() }
 
     init {
-        scope.launch(Dispatchers.Default) {
-            snapshotFlow
-                .onEach { doYourWork() }
-                .map { it.countRunning() }
-                .distinctUntilChanged()
-                .collect { if (it > 0) App.startService() else App.stopService() }
+        scope.launch(Dispatchers.Main.immediate) {
+            // Wait for a confirmed foreground service before dispatching work.
+            // Never request a fresh service from a background state transition.
+            snapshotFlow.combine(App.downloadServiceState) { _, _ -> Unit }.collect {
+                val hasPendingTasks = taskStateMap.values.any {
+                    it.downloadState.requiresForegroundService()
+                }
+                if (!hasPendingTasks) {
+                    App.stopService(App.ServiceOwner.QUEUE)
+                } else {
+                    when (App.downloadServiceState.value) {
+                        App.DownloadServiceState.Running -> doYourWork()
+                        App.DownloadServiceState.Failed -> reportServiceFailure()
+                        App.DownloadServiceState.Starting, App.DownloadServiceState.Stopped -> Unit
+                    }
+                }
+            }
         }
 
         scope.launch(Dispatchers.IO) {
@@ -158,12 +177,28 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
     }
 
     override fun enqueue(task: Task) {
-        taskStateMap +=
-            task to Task.State(Idle, null, Task.ViewState(url = task.url, title = task.url))
+        enqueue(task, Task.State(Idle, null, Task.ViewState(url = task.url, title = task.url)))
     }
 
     override fun enqueue(task: Task, state: Task.State) {
         taskStateMap += task to state
+        if (state.downloadState.requiresForegroundService()) {
+            App.startService(App.ServiceOwner.QUEUE)
+        }
+    }
+
+    private fun reportServiceFailure() {
+        taskStateMap.entries.toList().forEach { (task, state) ->
+            val action = when (state.downloadState) {
+                Idle -> FetchInfo
+                ReadyWithInfo -> Download
+                else -> null
+            } ?: return@forEach
+            task.downloadState = Error(
+                throwable = IllegalStateException("Android could not start the download service. Open Seal and retry."),
+                action = action,
+            )
+        }
     }
 
     /**
@@ -183,6 +218,7 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
 
     override fun restart(task: Task) {
         task.restartImpl()
+        App.startService(App.ServiceOwner.QUEUE)
     }
 
     private var Task.state: Task.State
@@ -250,7 +286,7 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
         val taskInfo = task.type
         val playlistIndex = if (taskInfo is TypeInfo.Playlist) taskInfo.index else null
         scope
-            .launch(Dispatchers.Default) {
+            .launch(Dispatchers.Default, start = CoroutineStart.LAZY) {
                 DownloadUtil.fetchVideoInfoFromUrl(
                         url = url,
                         playlistIndex = playlistIndex,
@@ -275,7 +311,10 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                         )
                     }
             }
-            .also { job -> downloadState = FetchingInfo(job = job, taskId = id) }
+            .also { job ->
+                downloadState = FetchingInfo(job = job, taskId = id)
+                job.start()
+            }
     }
 
     private fun Task.download() {
@@ -285,7 +324,7 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
             return
         }
         scope
-            .launch(Dispatchers.Default) {
+            .launch(Dispatchers.Default, start = CoroutineStart.LAZY) {
                 DownloadUtil.downloadVideo(
                         videoInfo = info,
                         taskId = id,
@@ -346,7 +385,10 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                         )
                     }
             }
-            .also { job -> downloadState = Running(job = job, taskId = id) }
+            .also { job ->
+                downloadState = Running(job = job, taskId = id)
+                job.start()
+            }
     }
 
     private fun Task.cancelImpl(): Boolean {
@@ -401,7 +443,7 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
         check(type is TypeInfo.CustomCommand)
         val template = type.template
         scope
-            .launch {
+            .launch(start = CoroutineStart.LAZY) {
                 DownloadUtil.executeCustomCommandTask(url, id, template, preferences) {
                         progressPercentage,
                         _,
@@ -448,6 +490,9 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                         )
                     }
             }
-            .also { downloadState = Running(job = it, taskId = id) }
+            .also { job ->
+                downloadState = Running(job = job, taskId = id)
+                job.start()
+            }
     }
 }

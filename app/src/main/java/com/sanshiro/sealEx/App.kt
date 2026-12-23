@@ -13,6 +13,7 @@ import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.Build
 import android.os.IBinder
+import android.util.Log
 import androidx.core.content.getSystemService
 import com.google.android.material.color.DynamicColors
 import com.sanshiro.sealEx.download.DownloaderV2
@@ -47,6 +48,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import org.koin.android.ext.koin.androidContext
 import org.koin.android.ext.koin.androidLogger
@@ -55,6 +58,9 @@ import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.module
 
 class App : Application() {
+    enum class ServiceOwner { LEGACY, QUEUE }
+    enum class DownloadServiceState { Stopped, Starting, Running, Failed }
+
     override fun onCreate() {
         super.onCreate()
         MMKV.initialize(this)
@@ -132,32 +138,88 @@ class App : Application() {
         lateinit var connectivityManager: ConnectivityManager
         lateinit var packageInfo: PackageInfo
 
-        var isServiceRunning = false
+        // A queue owns one binding for its entire active lifetime. Legacy commands
+        // hold a separate lease and cannot release the active queue's service.
+        private val serviceOwners = mutableSetOf<ServiceOwner>()
+        private var serviceBound = false
+        private val serviceState = MutableStateFlow(DownloadServiceState.Stopped)
+        val downloadServiceState = serviceState.asStateFlow()
+        val isServiceRunning: Boolean
+            get() = serviceState.value == DownloadServiceState.Running
 
         private val connection =
             object : ServiceConnection {
                 override fun onServiceConnected(className: ComponentName, service: IBinder) {
-                    val binder = service as DownloadService.DownloadServiceBinder
-                    isServiceRunning = true
+                    serviceConnected()
                 }
 
-                override fun onServiceDisconnected(arg0: ComponentName) {}
+                override fun onServiceDisconnected(className: ComponentName) {
+                    serviceDisconnected()
+                }
+
+                override fun onNullBinding(className: ComponentName) {
+                    serviceBindingFailed()
+                }
+
+                override fun onBindingDied(className: ComponentName) {
+                    serviceBindingFailed()
+                }
             }
 
-        fun startService() {
-            if (isServiceRunning) return
-            Intent(context.applicationContext, DownloadService::class.java).also { intent ->
-                context.applicationContext.bindService(intent, connection, Context.BIND_AUTO_CREATE)
+        @Synchronized
+        private fun serviceConnected() {
+            if (serviceBound) serviceState.value = DownloadServiceState.Running
+        }
+
+        @Synchronized
+        private fun serviceDisconnected() {
+            if (serviceBound) serviceState.value = DownloadServiceState.Starting
+        }
+
+        @Synchronized
+        private fun serviceBindingFailed() {
+            releaseBinding()
+            serviceState.value =
+                if (serviceOwners.isEmpty()) DownloadServiceState.Stopped
+                else DownloadServiceState.Failed
+        }
+
+        // Called by the user-facing enqueue/restart action, before its activity closes.
+        @Synchronized
+        fun startService(owner: ServiceOwner = ServiceOwner.LEGACY) {
+            serviceOwners.add(owner)
+            if (serviceBound) return
+            serviceBound = true
+            serviceState.value = DownloadServiceState.Starting
+            try {
+                val intent = Intent(context.applicationContext, DownloadService::class.java)
+                if (!context.applicationContext.bindService(intent, connection, Context.BIND_AUTO_CREATE)) {
+                    serviceBindingFailed()
+                }
+            } catch (e: SecurityException) {
+                Log.e("SealDownloadService", "Service binding rejected", e)
+                serviceBindingFailed()
+            } catch (e: IllegalStateException) {
+                Log.e("SealDownloadService", "Service binding rejected", e)
+                serviceBindingFailed()
             }
         }
 
-        fun stopService() {
-            if (!isServiceRunning) return
+        @Synchronized
+        fun stopService(owner: ServiceOwner = ServiceOwner.LEGACY) {
+            serviceOwners.remove(owner)
+            if (serviceOwners.isNotEmpty()) return
+            releaseBinding()
+            serviceState.value = DownloadServiceState.Stopped
+        }
+
+        private fun releaseBinding() {
+            if (!serviceBound) return
+            serviceBound = false
             try {
-                isServiceRunning = false
-                context.applicationContext.run { unbindService(connection) }
-            } catch (e: Exception) {
-                e.printStackTrace()
+                context.applicationContext.unbindService(connection)
+            } catch (e: IllegalArgumentException) {
+                Log.w("SealDownloadService", "Service already unbound", e)
             }
         }
 
