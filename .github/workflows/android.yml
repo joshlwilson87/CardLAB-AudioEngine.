@@ -1,8 +1,14 @@
 name: Build signed SealEx APK
 on:
   workflow_dispatch:
+    inputs:
+      reuse_build_6:
+        description: Sign existing verified unsigned build 6 instead of compiling
+        type: boolean
+        default: true
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: sealex-signed-${{ github.ref }}
   cancel-in-progress: true
@@ -29,9 +35,19 @@ jobs:
           SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -n 1)"
           test -n "$SDKMANAGER"
           "$SDKMANAGER" 'platforms;android-35' 'build-tools;35.0.0'
-      - uses: gradle/actions/setup-gradle@v4
-      - run: chmod +x gradlew
-      - run: ./gradlew assembleGenericRelease -PnoSplits -PABI_FILTERS=arm64-v8a
+      - if: inputs.reuse_build_6
+        uses: actions/download-artifact@v4
+        with:
+          artifact-ids: '17596986775'
+          run-id: '51173901821'
+          github-token: ${{ github.token }}
+          path: app/build/outputs/apk/generic/release
+      - if: '!inputs.reuse_build_6'
+        uses: gradle/actions/setup-gradle@v4
+      - if: '!inputs.reuse_build_6'
+        run: chmod +x gradlew
+      - if: '!inputs.reuse_build_6'
+        run: ./gradlew assembleGenericRelease -PnoSplits -PABI_FILTERS=arm64-v8a
       - name: Sign and verify APK
         env:
           SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
