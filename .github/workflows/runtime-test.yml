@@ -1,10 +1,16 @@
 name: SealEx runtime test APK
 on:
-  push:
-    branches: [fix/sealex-runtime, release/sealex-runtime]
   workflow_dispatch:
+    inputs:
+      production:
+        description: Also compile the production APK
+        type: boolean
+        default: false
 permissions:
   contents: read
+concurrency:
+  group: sealex-runtime-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -21,14 +27,17 @@ jobs:
           "$SDKMANAGER" 'platforms;android-35' 'build-tools;35.0.0'
       - uses: gradle/actions/setup-gradle@v4
       - run: chmod +x gradlew
-      - run: ./gradlew assembleGenericDebug assembleGenericRelease
+      - run: ./gradlew assembleGenericDebug -PnoSplits -PABI_FILTERS=arm64-v8a
+      - if: inputs.production
+        run: ./gradlew assembleGenericRelease -PnoSplits -PABI_FILTERS=arm64-v8a
       - uses: actions/upload-artifact@v4
         with:
           name: sealex-runtime-debug
-          path: app/build/outputs/apk/generic/debug/*arm64-v8a*.apk
+          path: app/build/outputs/apk/generic/debug/*.apk
           if-no-files-found: error
-      - uses: actions/upload-artifact@v4
+      - if: inputs.production
+        uses: actions/upload-artifact@v4
         with:
           name: sealex-runtime-release-unsigned
-          path: app/build/outputs/apk/generic/release/*arm64-v8a*.apk
+          path: app/build/outputs/apk/generic/release/*.apk
           if-no-files-found: error
